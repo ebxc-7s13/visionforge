@@ -48,8 +48,8 @@ jobs:
       - id: pages
         uses: actions/deploy-pages@v4
   prerelease:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    needs: deploy
+    if: github.repository == 'ebxc-7s13/visionforge' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Publish verified VisionForge v0.1.0-alpha.1')
+    needs: verify
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -60,6 +60,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: visionforge
-      - run: gh release create v0.1.0-alpha.1 visionforge.zip --prerelease --target "$GITHUB_SHA" --notes-file CHANGELOG.md
+      - run: |
+          if ! gh release view v0.1.0-alpha.1 >/dev/null 2>&1; then
+            gh release create v0.1.0-alpha.1 visionforge.zip --prerelease --target "$GITHUB_SHA" --notes-file CHANGELOG.md
+          fi
         env:
           GH_TOKEN: ${{ github.token }}

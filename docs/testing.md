@@ -21,7 +21,7 @@ Nine engine tests pass. Engine-only Vitest coverage 97.54% statements, 91.34% br
 
 ## Publication
 
-For this public repository set Settings → Pages → Build and deployment → Source → GitHub Actions if not enabled. Push main to test and deploy. A manually dispatched verify.yml also creates a prerelease after successful deployment. Check the Pages URL and test camera and offline operation before dispatch. If starting from a source archive with missing workflow permissions, copy the included workflow into .github/workflows/verify.yml then use
+For this public repository set Settings → Pages → Build and deployment → Source → GitHub Actions if not enabled. Push main to test and deploy. A manual dispatch or the exact alpha publication commit creates the prerelease after verification independently of Pages provisioning. Check the Pages URL and test camera and offline operation before dispatch. If starting from a source archive with missing workflow permissions, copy the included workflow into .github/workflows/verify.yml then use
 
 ```sh
 git add .github/workflows/verify.yml
