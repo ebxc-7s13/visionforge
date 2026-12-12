@@ -65,7 +65,7 @@ public final class MainActivity extends Activity {
 
     private final class Controls extends WebChromeClient {
         @Override public void onPermissionRequest(PermissionRequest req) {
-            if (!active || !BASE.equals(req.getOrigin().toString()) || pending != null ||
+            if (!active || !Uri.parse(BASE).buildUpon().path("").build().equals(req.getOrigin().buildUpon().path("").build()) || pending != null ||
                 !Arrays.asList(req.getResources()).contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) {
                 req.deny(); return;
             }
