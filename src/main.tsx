@@ -14,9 +14,14 @@ import models from "./models.json";
 import { cacheName, load } from "./model";
 import "./style.css";
 const root = new URL("./", document.baseURI).href;
-if ("serviceWorker" in navigator && import.meta.env.PROD)
+const android = location.origin === "https://appassets.androidplatform.net"
+if (!android && "serviceWorker" in navigator && import.meta.env.PROD)
   navigator.serviceWorker.register("./sw.js").catch(console.error);
 function save(name: string, text: string) {
+  if (android) {
+    (window as Window & typeof globalThis & { VisionForgeFiles: {save(name:string, data:string):void} }).VisionForgeFiles.save(name,text);
+    return;
+  }
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
   a.download = name;
