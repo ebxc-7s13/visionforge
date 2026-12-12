@@ -1,0 +1,8 @@
+node_modules
+dist
+coverage
+test-results
+public/wasm
+*.tflite
+
+docs/*.png

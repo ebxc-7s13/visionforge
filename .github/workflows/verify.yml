@@ -1,0 +1,65 @@
+name: Verify and publish alpha
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      - run: npm run lint && npm run typecheck && npm run test:coverage
+      - run: npm run build && npm run check:size
+      - run: node weights.mjs && npm run test:e2e
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - run: cd dist && zip -qr ../visionforge.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: visionforge
+          path: visionforge.zip
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.repository == 'ebxc-7s13/visionforge'
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+      contents: read
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - id: pages
+        uses: actions/deploy-pages@v4
+  prerelease:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: deploy
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: visionforge
+      - run: gh release create v0.1.0-alpha.1 visionforge.zip --prerelease --target "$GITHUB_SHA" --notes-file CHANGELOG.md
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -1,0 +1,54 @@
+[
+  {
+    "name": "SSD MobileNet V2",
+    "id": "ssd_mobilenet_v2",
+    "bytes": 11316189,
+    "sha": "b8ccb1a25d45455ba52e85f26531948e1cb75efeb94c7c3d456d54fd4d6fbdd2",
+    "input": 256,
+    "version": 1,
+    "url": "https://storage.googleapis.com/mediapipe-models/object_detector/ssd_mobilenet_v2/float32/1/ssd_mobilenet_v2.tflite",
+    "license": "Weight redistribution unverified; opt-in only",
+    "runtime": "MediaPipe Tasks Vision 0.10.22-rc.20250304 CPU WASM Apache-2.0",
+    "layout": "NHWC RGB float32",
+    "normalization": "MediaPipe model metadata",
+    "labels": "embedded COCO",
+    "outputs": {
+      "StatefulPartitionedCall:0": [
+        1,
+        12276,
+        4
+      ],
+      "StatefulPartitionedCall:1": [
+        1,
+        12276,
+        91
+      ]
+    }
+  },
+  {
+    "name": "EfficientDet Lite0",
+    "id": "efficientdet_lite0",
+    "bytes": 13836895,
+    "sha": "40338edf5ec70d43e318b0a716a84d4564cd1802759a7a07170c7e43796dbf58",
+    "input": 320,
+    "version": 1,
+    "url": "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float32/1/efficientdet_lite0.tflite",
+    "license": "Weight redistribution unverified; opt-in only",
+    "runtime": "MediaPipe Tasks Vision 0.10.22-rc.20250304 CPU WASM Apache-2.0",
+    "layout": "NHWC RGB float32",
+    "normalization": "MediaPipe model metadata",
+    "labels": "embedded COCO",
+    "outputs": {
+      "StatefulPartitionedCall:0": [
+        1,
+        19206,
+        4
+      ],
+      "StatefulPartitionedCall:1": [
+        1,
+        19206,
+        90
+      ]
+    }
+  }
+]
