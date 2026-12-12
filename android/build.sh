@@ -17,9 +17,9 @@ zipalign -f 4 "$d/base.apk" "$d/aligned.apk"
 if [[ -z "${VF_KEYSTORE:-}" ]]; then
   VF_KEYSTORE="$d/alpha.p12"
   export VF_PASSWORD="$(openssl rand -hex 32)"
-  keytool -genkeypair -keystore "$VF_KEYSTORE" -storepass:env VF_PASSWORD -keypass:env VF_PASSWORD -alias visionforge -keyalg RSA -keysize 3072 -validity 10000 -dname 'CN=VisionForge Android Alpha 2'
+  keytool -genkeypair -keystore "$VF_KEYSTORE" -storepass:env VF_PASSWORD -keypass:env VF_PASSWORD -alias visionforge -keyalg RSA -keysize 3072 -validity 10000 -dname 'CN=VisionForge Android Alpha 020'
 fi
-apk=VisionForge-0.1.0-alpha.2.apk
+apk=VisionForge-0.2.0-alpha.1.apk
 apksigner sign --ks "$VF_KEYSTORE" --ks-pass env:VF_PASSWORD --ks-key-alias visionforge --out "$apk" "$d/aligned.apk"
 apksigner verify --verbose --print-certs "$apk"
 aapt dump badging "$apk" | head -n 10 || true
@@ -31,7 +31,7 @@ if [[ "${TEST_APK:-}" == 1 ]]; then
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.ebxc.visionforge.smoke">
 <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35"/>
 <application android:label="VisionForge test"/>
-<instrumentation android:name="io.github.ebxc.visionforge.alpha2.Smoke" android:targetPackage="io.github.ebxc.visionforge.alpha2"/>
+<instrumentation android:name="io.github.ebxc.visionforge.alpha020.Smoke" android:targetPackage="io.github.ebxc.visionforge.alpha020"/>
 </manifest>
 XML
   aapt2 link -I "$sdk" --manifest "$d/test/AndroidManifest.xml" -o "$d/test/test.apk"

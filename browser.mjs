@@ -49,7 +49,8 @@ try {
       await status(),
       await p.locator("h2").allTextContents(),
     );
-    await p.screenshot({ path: "docs/" + m.id + ".png" });
+    await p.evaluate(() => window.scrollTo(0, 0));
+    await p.screenshot({ path: "docs/" + m.id + ".png", fullPage: true });
     await p.getByText("Playback complete").waitFor();
     console.log(await p.locator("section").innerText());
     assert.equal(await p.locator("h2").nth(1).innerText(), "1");
@@ -131,7 +132,9 @@ try {
       await p.context().setOffline(true);
       await p.reload();
       await button("Load & start").click();
-      await p.waitForFunction(() => document.querySelector("h2")?.innerText==="1");
+      await p.waitForFunction(
+        () => document.querySelector("h2")?.innerText === "1",
+      );
       console.log(
         "Offline:",
         await status(),

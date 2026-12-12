@@ -1,6 +1,8 @@
-# VisionForge Android · 0.1.0-alpha.2
+# VisionForge Android · 0.2.0-alpha.1
 
-Download VisionForge-0.1.0-alpha.2.apk from this release on Android 10 or later. Keep Android System WebView and Chrome updated. Open the APK and approve installation for your chosen source only if you trust the file. The accompanying SHA-256 file checks the exact download. This is a sideloaded alpha, outside Google Play.
+This alpha installs alongside the older APK as **VisionForge 0.2**. Export your previous settings before switching. You can now choose a system-exposed camera using **USB / webcam**, try **Motion** without a model, and draw a rectangular entry/exit zone. Animals, Electronics and Bags filter the existing AI labels. Direct network URLs are unsupported. See the [camera guide](https://github.com/ebxc-7s13/visionforge/blob/main/docs/cameras.md).
+
+Download VisionForge-0.2.0-alpha.1.apk from this release on Android 10 or later. Keep Android System WebView and Chrome updated. Open the APK and approve installation for your chosen source only if you trust the file. The accompanying SHA-256 file checks the exact download. This is a sideloaded alpha, outside Google Play.
 
 Tap **Load & start** on Demo with an internet connection. Google hosts the model weights. The app checks the digest and caches each downloaded model locally. Try Rear camera and grant camera access only when needed. Choose **Open file** to process local media. Use CSV or Save JSON to save via the system dialog. Closing the camera releases the stream. No account, audio recording or cloud inference. Use Android Settings → Apps → VisionForge → Storage to erase all local data.
 

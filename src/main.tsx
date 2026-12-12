@@ -1,3 +1,4 @@
+import { groups, inside } from "./vision";
 import { useState, useRef, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -14,12 +15,17 @@ import models from "./models.json";
 import { cacheName, load } from "./model";
 import "./style.css";
 const root = new URL("./", document.baseURI).href;
-const android = location.origin === "https://appassets.androidplatform.net"
+const android = location.origin === "https://appassets.androidplatform.net";
 if (!android && "serviceWorker" in navigator && import.meta.env.PROD)
   navigator.serviceWorker.register("./sw.js").catch(console.error);
 function save(name: string, text: string) {
   if (android) {
-    (window as Window & typeof globalThis & { VisionForgeFiles: {save(name:string, data:string):void} }).VisionForgeFiles.save(name,text);
+    (
+      window as Window &
+        typeof globalThis & {
+          VisionForgeFiles: { save(name: string, data: string): void };
+        }
+    ).VisionForgeFiles.save(name, text);
     return;
   }
   const a = document.createElement("a");
@@ -40,6 +46,27 @@ function capture(v: HTMLVideoElement) {
   return createImageBitmap(c);
 }
 function App() {
+  const [devices, setDevices] = useState<MediaDeviceInfo[]>([]),
+    [device, setDevice] = useState(""),
+    [zone, setZone] = useState<Point[]>([]),
+    [drawing, drawZone] = useState(false),
+    [threshold, sensitivity] = useState(32);
+  async function scan() {
+    try {
+      setDevices(
+        (await navigator.mediaDevices.enumerateDevices()).filter(
+          (d) => d.kind === "videoinput" && !!d.deviceId,
+        ),
+      );
+    } catch {
+      setDevices([]);
+    }
+  }
+  useEffect(() => {
+    navigator.mediaDevices?.addEventListener?.("devicechange", scan);
+    return () =>
+      navigator.mediaDevices?.removeEventListener?.("devicechange", scan);
+  }, []);
   const video = useRef<HTMLVideoElement>(null),
     canvas = useRef<HTMLCanvasElement>(null),
     pic = useRef<HTMLImageElement>(null);
@@ -69,6 +96,7 @@ function App() {
     epoch = useRef(0),
     fileURL = useRef(""),
     camera = useRef(0);
+  const motionOnly = group === "Motion";
   const cameraOn = source.includes("camera"),
     image = source === "Image";
   function reset() {
@@ -102,7 +130,15 @@ function App() {
     pick(false);
     reset();
   }
-  async function change(name: string, file?: File) {
+  async function change(name: string, file?: File, deviceId?: string) {
+    if (busy) cancel();
+    if (name === "Image" && motionOnly) {
+      cancel();
+      filter("All");
+    }
+    setZone([]);
+    drawZone(false);
+    setDevice("");
     stop();
     release();
     clearCal();
@@ -127,12 +163,20 @@ function App() {
         msg("Waiting for permission…");
         const stream = await navigator.mediaDevices.getUserMedia({
           audio: false,
-          video: {
-            facingMode: {
-              ideal: name === "Rear camera" ? "environment" : "user",
-            },
-            width: { ideal: 1280 },
-          },
+          video:
+            name === "Selected camera" && !deviceId
+              ? true
+              : {
+                  ...(deviceId
+                    ? { deviceId: { exact: deviceId } }
+                    : {
+                        facingMode: {
+                          ideal:
+                            name === "Rear camera" ? "environment" : "user",
+                        },
+                      }),
+                  width: { ideal: 1280 },
+                },
         });
         if (camera.current !== token) {
           stream.getTracks().forEach((t) => {
@@ -141,12 +185,28 @@ function App() {
           return;
         }
         v.srcObject = stream;
+        const track = stream.getVideoTracks()[0];
+        setDevice(track.getSettings().deviceId || deviceId || "");
+        track.onended = () => {
+          if (token === camera.current) {
+            stop();
+            release();
+            setDevice("");
+            msg("Camera disconnected • select another input");
+            scan();
+          }
+        };
+        void scan();
         await v.play();
       }
-      msg("Source selected");
+      if (token === camera.current) msg("Source selected");
     } catch (e) {
-      if (camera.current === token)
-        msg("Camera unavailable. Check HTTPS and permission. " + String(e));
+      if (camera.current === token) {
+        release();
+        msg(
+          "Input unavailable. Check connection and permissions. " + String(e),
+        );
+      }
     }
   }
   function cancel() {
@@ -166,14 +226,16 @@ function App() {
       const ctl = new AbortController();
       request.current = ctl;
       try {
-        const data = await load(
-          model,
-          ctl.signal,
-          (x) => {
-            if (!ctl.signal.aborted) msg(x);
-          },
-          file,
-        );
+        const data = motionOnly
+          ? null
+          : await load(
+              model,
+              ctl.signal,
+              (x) => {
+                if (!ctl.signal.aborted) msg(x);
+              },
+              file,
+            );
         ctl.signal.throwIfAborted();
         msg("Starting CPU worker…");
         const w = new Worker(new URL("./detect.ts", import.meta.url));
@@ -195,7 +257,7 @@ function App() {
             start();
           }
         };
-        w.postMessage({ model: data, root }, [data]);
+        w.postMessage({ model: data, root, motionOnly }, data ? [data] : []);
       } catch (e) {
         if (!ctl.signal.aborted) {
           working(false);
@@ -231,8 +293,8 @@ function App() {
     document.addEventListener("visibilitychange", hide);
     window.addEventListener("pagehide", hide);
   }, []);
-  const cfg = useRef({ s, group, dir, cal });
-  cfg.current = { s, group, dir, cal };
+  const cfg = useRef({ s, group, dir, cal, zone, threshold });
+  cfg.current = { s, group, dir, cal, zone, threshold };
   const pending = useRef(false);
   useEffect(() => {
     if (!running || !ready) return;
@@ -278,7 +340,7 @@ function App() {
             return;
           }
           if (!alive || id !== epoch.current) return;
-          const { s, group, dir, cal } = cfg.current;
+          const { s, group, dir, cal, zone } = cfg.current;
           const out = tracker.current.step(
             data.boxes,
             t,
@@ -287,13 +349,16 @@ function App() {
             group,
             dir,
             cal,
+            zone,
           );
           list(out.visible);
           if (out.events.length) {
             log((old) => [...out.events, ...old].slice(0, s["Event limit"]));
             total(
               (old) =>
-                old + out.events.filter((e) => e.event !== "Dwell").length,
+                old +
+                out.events.filter((e) => ["Left", "Right"].includes(e.event))
+                  .length,
             );
           }
           n++;
@@ -313,7 +378,10 @@ function App() {
             msg("Image complete");
           }
         };
-        w.postMessage({ frame }, [frame]);
+        w.postMessage(
+          { frame, motionOnly, epoch: id, threshold: cfg.current.threshold },
+          [frame],
+        );
       } catch (e) {
         pending.current = false;
         stop();
@@ -343,6 +411,18 @@ function App() {
       g.lineTo(x, c.height);
       g.stroke();
       g.setLineDash([]);
+      if (zone.length) {
+        const [x, y] = zone[0];
+        g.fillStyle = "#91adff";
+        g.fillRect(x - 5, y - 5, 10, 10);
+        if (zone.length === 2) {
+          const [u, v] = zone[1];
+          g.fillStyle = "rgba(112,145,255,.17)";
+          g.strokeStyle = "#8eb6ff";
+          g.fillRect(x, y, u - x, v - y);
+          g.strokeRect(x, y, u - x, v - y);
+        }
+      }
       g.strokeStyle = "#9abaff";
       g.beginPath();
       for (const [a, b] of points) {
@@ -354,7 +434,13 @@ function App() {
       g.stroke();
       for (const a of rows) {
         const { x, y, w, h, label, score } = a.b,
-          size = s["Label size"];
+          size = Math.min(
+            c.width / 18,
+            Math.max(
+              s["Label size"],
+              (c.width / Math.max(c.clientWidth, 320)) * 12,
+            ),
+          );
         g.strokeStyle = g.fillStyle = "#60ffd1";
         g.lineWidth = s["Box thickness"];
         g.strokeRect(x, y, w, h);
@@ -370,8 +456,7 @@ function App() {
           "  " +
           label +
           "  " +
-          Math.round(score * 100) +
-          "%" +
+          (label === "motion" ? "" : Math.round(score * 100) + "%") +
           (a.speed === null ? "" : "  " + a.speed + " " + unit(a));
         g.font = "bold " + size + "px sans-serif";
         const tw = g.measureText(text).width + 16,
@@ -389,24 +474,38 @@ function App() {
       v.removeEventListener("resize", draw);
       p.removeEventListener("load", draw);
     };
-  }, [rows, s, points, image]);
+  }, [rows, s, points, image, zone]);
   function options(values: string[]) {
     return values.map((v) => <option key={v}>{v}</option>);
+  }
+  function setGroup(k: string) {
+    if ((k === "Motion") !== motionOnly) cancel();
+    filter(k);
+    reset();
   }
   const current = models[model];
   return (
     <main className={light ? "light" : ""}>
       <header>
         <b>
-          <i>◈</i> VisionForge
+          <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true">
+            <rect width="36" height="36" rx="10" fill="#74f3cd" />
+            <path d="M6 8h6l6 14 6-14h6L20 29h-4Z" fill="#0a1922" />
+            <circle cx="18" cy="10" r="3" fill="#0a1922" />
+          </svg>{" "}
+          VisionForge
         </b>
-        <small>LOCAL VISION STUDIO</small>
+        <small>VISION STUDIO　/　0.2 α</small>
         <button type="button" onClick={() => theme(!light)}>
           {light ? "Dark" : "Light"} mode
         </button>
       </header>
       <div className="layout">
         <section>
+          <div className="sectionLabel">
+            <small>Input source</small>
+            <span className="local">●　On device</span>
+          </div>
           <nav>
             {["Demo", "Rear camera", "Front camera"].map((k) => (
               <button
@@ -431,7 +530,46 @@ function App() {
                 }}
               />
             </label>
+            <button
+              className="deviceButton"
+              type="button"
+              aria-pressed={source === "Selected camera"}
+              onClick={() => change("Selected camera")}
+            >
+              USB / webcam
+            </button>
           </nav>
+          {cameraOn && (
+            <div className="devicebar">
+              <label>
+                Camera device
+                <select
+                  aria-label="Camera device"
+                  value={device}
+                  onChange={(e) => {
+                    if (e.target.value)
+                      change("Selected camera", undefined, e.target.value);
+                  }}
+                >
+                  <option value="" disabled>
+                    Choose a connected camera
+                  </option>
+                  {devices.map((d, i) => (
+                    <option key={d.deviceId} value={d.deviceId}>
+                      {d.label || "Camera " + (i + 1)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button type="button" onClick={scan}>
+                Refresh
+              </button>
+              <p>
+                Connect a USB webcam or capture card. Only cameras exposed by
+                this device appear here.
+              </p>
+            </div>
+          )}
           <article>
             <div className="view">
               <video
@@ -456,6 +594,26 @@ function App() {
               <canvas
                 ref={canvas}
                 onClick={(e) => {
+                  if (drawing) {
+                    const c = e.currentTarget,
+                      r = c.getBoundingClientRect();
+                    const point: Point = [
+                      ((e.clientX - r.left) * c.width) / r.width,
+                      ((e.clientY - r.top) * c.height) / r.height,
+                    ];
+                    if (
+                      zone.length &&
+                      (Math.abs(zone[0][0] - point[0]) < 5 ||
+                        Math.abs(zone[0][1] - point[1]) < 5)
+                    )
+                      return;
+                    setZone([...zone, point]);
+                    if (zone.length) {
+                      drawZone(false);
+                      reset();
+                    }
+                    return;
+                  }
                   if (!picking || points.length >= 4) return;
                   const c = e.currentTarget,
                     r = c.getBoundingClientRect();
@@ -472,6 +630,33 @@ function App() {
                 {source === "Demo" ? "DEMO  /  SYNTHETIC PAN" : source}
               </strong>
             </div>
+            <div className="zonebar">
+              <button
+                type="button"
+                disabled={picking && points.length < 4}
+                onClick={() => {
+                  setZone([]);
+                  drawZone(!drawing && !zone.length);
+                  reset();
+                }}
+              >
+                {drawing
+                  ? "Cancel zone"
+                  : zone.length
+                    ? "Clear zone"
+                    : "＋ Draw zone"}
+              </button>
+              <span>
+                {drawing
+                  ? zone.length
+                    ? "Tap the opposite corner"
+                    : "Tap the first corner"
+                  : zone.length === 2
+                    ? rows.filter((a) => inside(a.history.at(-1)!.p, zone))
+                        .length + " inside · bottom center"
+                    : "Monitor entry and exit"}
+              </span>
+            </div>
             <footer>
               <button
                 type="button"
@@ -482,7 +667,7 @@ function App() {
                   ? "Cancel"
                   : running
                     ? "Pause"
-                    : ready
+                    : ready || motionOnly
                       ? "Start"
                       : "Load & start"}
               </button>
@@ -546,7 +731,7 @@ function App() {
               <p>Cross the dashed line or remain in view to record an event.</p>
             )}
             {events.map((a) => (
-              <p key={a.id + a.event}>
+              <p key={a.id + a.event + a.time}>
                 {a.time}s　 #{a.id} {a.label}　 {a.event}　 {a.speed}{" "}
                 {a.speed !== null && a.unit}
               </p>
@@ -555,71 +740,102 @@ function App() {
         </section>
         <aside>
           <article>
-            <h3>Analysis</h3>
-            <label>
-              Detector
-              <select
-                disabled={busy}
-                value={model}
-                onChange={(e) => {
-                  cancel();
-                  pending.current = false;
-                  choose(+e.target.value);
-                }}
-              >
-                {models.map((m, i) => (
-                  <option key={m.id} value={i}>
-                    {m.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <p>CPU · WASM　/　v1 · {(current.bytes / 1e6).toFixed(1)} MB</p>
-            <p>
-              First load requests weights from Google and caches them locally.
-              Your frames stay on this device.
-            </p>
-            <details>
-              <summary>Model file &amp; verification</summary>
-              <p>
-                Weight redistribution license unconfirmed. Review Google’s terms
-                before use.
-              </p>
-              <a
-                href={
-                  "https://storage.googleapis.com/mediapipe-models/object_detector/" +
-                  current.id +
-                  "/float32/1/" +
-                  current.id +
-                  ".tflite"
-                }
-              >
-                Download selected file
-              </a>
-              <p>SHA-256 {current.sha}</p>
-              <input
-                aria-label="Import detector"
-                type="file"
-                disabled={busy || ready}
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) launch(f);
-                  e.target.value = "";
-                }}
-              />
-            </details>
-            <label>
-              Detect
-              <select
-                value={group}
-                onChange={(e) => {
-                  filter(e.target.value);
-                  reset();
-                }}
-              >
-                {options(["All", "Vehicles", "People"])}
-              </select>
-            </label>
+            <div className="sectionLabel">
+              <small>Analysis</small>
+              <span className="chip">
+                {running
+                  ? "Running"
+                  : busy
+                    ? "Loading"
+                    : ready
+                      ? "Ready"
+                      : "Idle"}
+              </span>
+            </div>
+            <div className="modes">
+              {["All", ...Object.keys(groups)].map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  aria-pressed={group === k}
+                  disabled={image && k === "Motion"}
+                  onClick={() => setGroup(k)}
+                >
+                  {k}
+                </button>
+              ))}
+            </div>
+            {motionOnly ? (
+              <label>
+                Motion threshold · {threshold}
+                <input
+                  type="range"
+                  min="10"
+                  max="100"
+                  value={threshold}
+                  onChange={(e) => sensitivity(+e.target.value)}
+                />
+                <p>
+                  Frame difference · no model download. Use a fixed camera.
+                  Shadows, panning and light changes can trigger motion.
+                </p>
+              </label>
+            ) : (
+              <>
+                <label>
+                  Detector
+                  <select
+                    disabled={busy}
+                    value={model}
+                    onChange={(e) => {
+                      cancel();
+                      pending.current = false;
+                      choose(+e.target.value);
+                    }}
+                  >
+                    {models.map((m, i) => (
+                      <option key={m.id} value={i}>
+                        {m.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <p>CPU · WASM　/　v1 · {(current.bytes / 1e6).toFixed(1)} MB</p>
+                <p>
+                  First load requests weights from Google and caches them
+                  locally. Your frames stay on this device.
+                </p>
+                <details>
+                  <summary>Model file &amp; verification</summary>
+                  <p>
+                    Weight redistribution license unconfirmed. Review Google’s
+                    terms before use.
+                  </p>
+                  <a
+                    href={
+                      "https://storage.googleapis.com/mediapipe-models/object_detector/" +
+                      current.id +
+                      "/float32/1/" +
+                      current.id +
+                      ".tflite"
+                    }
+                  >
+                    Download selected file
+                  </a>
+                  <p>SHA-256 {current.sha}</p>
+                  <input
+                    aria-label="Import detector"
+                    type="file"
+                    disabled={busy || ready}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) launch(f);
+                      e.target.value = "";
+                    }}
+                  />
+                </details>
+              </>
+            )}
             <label>
               Direction
               <select
@@ -633,7 +849,7 @@ function App() {
               </select>
             </label>
             {(Object.keys(settings) as (keyof typeof settings)[])
-              .slice(0, 2)
+              .slice(motionOnly ? 1 : 0, 2)
               .map((k) => (
                 <label key={k}>
                   {k} · {s[k]}
@@ -730,6 +946,8 @@ function App() {
                     type="button"
                     onClick={() => {
                       clearCal();
+                      drawZone(false);
+                      setZone([]);
                       pick(true);
                     }}
                   >
@@ -800,6 +1018,13 @@ function App() {
           </article>
           <article>
             <h3>Active tracks</h3>
+            <div className="pills">
+              {[...new Set(rows.map((a) => a.b.label))].map((k) => (
+                <span key={k}>
+                  {k} × {rows.filter((a) => a.b.label === k).length}
+                </span>
+              ))}
+            </div>
             {!rows.length && <p>No confirmed tracks</p>}
             {rows.map((a) => (
               <p key={a.id}>

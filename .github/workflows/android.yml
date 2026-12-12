@@ -22,6 +22,7 @@ jobs:
           distribution: temurin
           java-version: '17'
       - run: npm ci && npm audit --audit-level=high && npm run typecheck && npm test && npm run build
+      - run: node weights.mjs && npm run test:e2e && node mobile.mjs
       - name: Compile and sign APK
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" >/dev/null
@@ -30,10 +31,14 @@ jobs:
         run: |
           sudo chown "$USER" /dev/kvm
           bash android/smoke.sh
+      - run: cd dist && zip -qr ../VisionForge-web.zip .
       - uses: actions/upload-artifact@v4
         with:
           name: android
-          path: VisionForge-*.apk*
+          path: |
+            VisionForge-*.apk
+            VisionForge-*.apk.sha256
+            VisionForge-web.zip
           if-no-files-found: error
   publish:
     needs: android
@@ -51,5 +56,5 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          sha256sum -c VisionForge-0.1.0-alpha.2.apk.sha256
-          gh release create v0.1.0-alpha.2 VisionForge-0.1.0-alpha.2.apk VisionForge-0.1.0-alpha.2.apk.sha256 --title 'VisionForge Android · 0.1.0-alpha.2' --prerelease --target "$GITHUB_SHA" --notes-file android/README.md
+          sha256sum -c VisionForge-0.2.0-alpha.1.apk.sha256
+          gh release create v0.2.0-alpha.1 VisionForge-0.2.0-alpha.1.apk VisionForge-0.2.0-alpha.1.apk.sha256 VisionForge-web.zip --title 'VisionForge Android · 0.2.0-alpha.1' --prerelease --target "$GITHUB_SHA" --notes-file android/README.md

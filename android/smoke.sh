@@ -22,8 +22,8 @@ for i in {1..120}; do
   sleep 2
 done
 adb shell input keyevent 82
-adb install VisionForge-0.1.0-alpha.2.apk
+adb install VisionForge-0.2.0-alpha.1.apk
 adb install smoke.apk
-adb shell am instrument -w io.github.ebxc.visionforge.smoke/io.github.ebxc.visionforge.alpha2.Smoke | tee /tmp/test.log
+adb shell am instrument -w io.github.ebxc.visionforge.smoke/io.github.ebxc.visionforge.alpha020.Smoke | tee /tmp/test.log
 adb logcat -d -s chromium AndroidRuntime | tail -40
 grep -q VISION_INFERENCE_PASS /tmp/test.log

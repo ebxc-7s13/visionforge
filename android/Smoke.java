@@ -1,4 +1,4 @@
-package io.github.ebxc.visionforge.alpha2;
+package io.github.ebxc.visionforge.alpha020;
 import android.app.*;
 import android.content.Intent;
 import android.os.Bundle;

@@ -1,3 +1,4 @@
+import { accepts, inside, Region } from "./vision";
 import match from "munkres-js";
 import { Matrix, SVD } from "ml-matrix";
 export type Point = [number, number];
@@ -136,6 +137,7 @@ export class Tracker {
   tracks: Track[] = [];
   seq = 0;
   last = -1;
+  region = new Region();
   step(
     boxes: Box[],
     t: number,
@@ -144,6 +146,7 @@ export class Tracker {
     group: string,
     dir: string,
     cal?: ReturnType<typeof calibrate>,
+    zone: Point[] = [],
   ) {
     const events: Entry[] = [];
     if (t <= this.last) this.tracks = [];
@@ -151,16 +154,14 @@ export class Tracker {
     this.tracks = this.tracks.filter(
       (a) => t - a.history.at(-1)!.t <= s["Max gap ms"] / 1000,
     );
+    this.region.prune(new Set(this.tracks.map((a) => a.id)));
     const ds = boxes
       .filter(
         (b) =>
           b.score >= s.Confidence / 100 &&
           b.w > 0 &&
           b.h > 0 &&
-          (group === "All" ||
-            (group === "People"
-              ? b.label === "person"
-              : vehicles.includes(b.label))),
+          accepts(group, b.label),
       )
       .slice(0, s["Max objects"]);
     const cost = this.tracks.map((a) =>
@@ -228,6 +229,10 @@ export class Tracker {
           speed: a.speed,
           unit: a.metric ? "km/h" : "px/s",
         });
+      if (zone.length === 2) {
+        const event = this.region.observe(a.id, inside(p, zone));
+        if (event) record(event);
+      }
       if (!a.dwell && t - a.start >= s["Dwell seconds"]) {
         record("Dwell");
         a.dwell = true;

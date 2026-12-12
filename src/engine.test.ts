@@ -122,3 +122,41 @@ it("filters classes, scores and directions", () => {
     ).toHaveLength(0);
   expect(tr.tracks).toHaveLength(1);
 });
+
+import { accepts, inside, motion, Region } from "./vision";
+it("distinguishes categories and rejects unknown groups", () => {
+  expect(accepts("Animals", "dog")).toBe(true);
+  expect(accepts("Electronics", "cell phone")).toBe(true);
+  expect(accepts("Bags", "backpack")).toBe(true);
+  expect(accepts("Vehicles", "dog")).toBe(false);
+  expect(accepts("unknown", "car")).toBe(false);
+});
+it("counts entry and exit in reversed corners without spawning false entry", () => {
+  const tr = new Tracker();
+  const zone: Point[] = [
+    [55, 60],
+    [30, 10],
+  ];
+  const events = [10, 20, 35, 42, 60, 65].flatMap(
+    (x, i) =>
+      tr.step([box(x)], i * 0.2, 100, defaults, "All", "Both", undefined, zone)
+        .events,
+  );
+  expect(events.map((e) => e.event)).toEqual(["Enter", "Exit", "Right"]);
+  expect(inside([35, 12], zone)).toBe(true);
+  const r = new Region();
+  expect(r.observe(2, true)).toBeNull();
+  r.prune(new Set());
+  expect(r.observe(2, false)).toBeNull();
+});
+it("detects connected changes, suppresses camera-wide brightness and speckle", () => {
+  const base = new Uint8Array(96 * 54),
+    now = new Uint8Array(base.length).fill(60);
+  now[0] = 100;
+  expect(motion(now, base, 960, 540, 20)).toEqual([]);
+  for (let y = 5; y < 10; y++) now.fill(180, y * 96 + 10, y * 96 + 15);
+  expect(motion(now, base, 960, 540, 20)).toEqual([
+    { x: 100, y: 50, w: 50, h: 50, score: 1, label: "motion" },
+  ]);
+  expect(motion(now, new Uint8Array(0), 960, 540, 20)).toEqual([]);
+});

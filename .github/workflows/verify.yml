@@ -1,4 +1,4 @@
-name: Verify and publish alpha
+name: Verify and deploy web
 on:
   pull_request:
   push:
@@ -21,7 +21,7 @@ jobs:
       - run: npm audit --audit-level=high
       - run: npm run lint && npm run typecheck && npm run test:coverage
       - run: npm run build && npm run check:size
-      - run: node weights.mjs && npm run test:e2e
+      - run: node weights.mjs && npm run test:e2e && node mobile.mjs
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
@@ -47,22 +47,3 @@ jobs:
           enablement: true
       - id: pages
         uses: actions/deploy-pages@v4
-  prerelease:
-    if: github.repository == 'ebxc-7s13/visionforge' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Publish verified VisionForge v0.1.0-alpha.1')
-    needs: verify
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: visionforge
-      - run: |
-          if ! gh release view v0.1.0-alpha.1 >/dev/null 2>&1; then
-            gh release create v0.1.0-alpha.1 visionforge.zip --prerelease --target "$GITHUB_SHA" --notes-file CHANGELOG.md
-          fi
-        env:
-          GH_TOKEN: ${{ github.token }}
